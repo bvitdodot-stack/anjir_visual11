@@ -1,36 +1,45 @@
-
-name: Build ANJIR_VISUAL JAR
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
+name: build
+on: [push, workflow_dispatch]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Find project
+        id: project
+        run: |
+          if [ ! -f build.gradle ] && ls *.zip >/dev/null 2>&1; then
+            unzip -oq "$(ls *.zip | sort -V | tail -1)" -d unpacked
+          fi
+          file=$(find . -name build.gradle -not -path './.git/*' | head -1)
+          if [ -z "$file" ]; then
+            echo "build.gradle topilmadi. Repodagi fayllar:"
+            ls -R
+            exit 1
+          fi
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: '21'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.10.2
+          gradle-version: '8.12'
 
       - name: Build JAR
-        run: gradle build
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle build --no-daemon --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: ANJIR_VISUAL-JAR
-          path: build/libs/*.jar
+          name: ANJIR_VISUAL
+          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
+          if-no-files-found: error
